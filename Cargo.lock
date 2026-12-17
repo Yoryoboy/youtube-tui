@@ -3639,8 +3639,7 @@ checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
 [[package]]
 name = "rustypipe"
 version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bf8d7c42ac7860a078f63f90d6513dd3833585337e65b5fca9f74ddba2d59ef"
+source = "git+https://github.com/Yoryoboy/rustypipe?branch=yoryoboy#f592a9d87670d9afde0ba8c03be3ed306e92a62d"
 dependencies = [
  "data-encoding",
  "fancy-regex 0.14.0",
@@ -4927,7 +4926,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -5380,12 +5379,16 @@ dependencies = [
  "http_req 0.14.4",
  "invidious",
  "libmpv-sirno",
+ "rand 0.9.2",
  "ratatui",
+ "reqwest",
  "rookie",
  "rustypipe",
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "sha1",
+ "signal-hook",
  "tokio",
  "tui-additions",
  "typemap",

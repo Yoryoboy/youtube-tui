@@ -448,6 +448,7 @@ impl From<invidious::CommonVideo> for crate::global::common::CommonVideo {
             live: value.live,
             premium: value.premium,
             upcoming: value.upcoming,
+            watch_progress: None,
         }
     }
 }

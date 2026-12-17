@@ -28,6 +28,8 @@ pub fn text_command(command: &str) -> Option<String> {
             env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION")
         )),
+        // handled in main() before this is reached, this only keeps it from starting the TUI
+        ["syncplay", ..] => Some(syncplay::USAGE.to_string()),
         ["loadpage", page, ..] => {
             // Validate loadpage commands from command line to prevent hanging in raw screen
             match *page {
@@ -746,6 +748,10 @@ fn help_msg(cmdefines: &CommandsRemapConfig) -> String {
     \x1b[33mloadpage playlist [identifier]\x1b[0m  Loads the playlist item page
     \x1b[33mloadpage channel [identifier]\x1b[0m   Loads the channel item page
 
+\x1b[91mPLAYBACK:
+\x1b[37mheadless, no TUI. Plays in mpv and syncs the watch progress to your YouTube account (see `account` in main.yml)\x1b[0m
+    \x1b[33msyncplay [id] [start] [-- args]\x1b[0m  Plays video [id] (or a YouTube video URL) in mpv from [start] seconds and syncs the progress with YouTube, other URLs just open in mpv, extra mpv args after `--` (e.g. `syncplay dQw4w9WgXcQ 973 -- --no-video`)
+
 \x1b[91mHISTORY:\x1b[0m
     \x1b[33mhistory back\x1b[0m                    Revert back to previous state
     \x1b[33mhistory clear\x1b[0m                   Clear all previously saved states, making the current state the original
@@ -779,5 +785,5 @@ fn help_msg(cmdefines: &CommandsRemapConfig) -> String {
 \x1b[37mdefined in cmdefine.yml\x1b[30m
 {}
 
-\x1b[37mOnly load page and informational commands should be used from command line, the rest can only be used in (`:`) command mode inside the TUI.\x1b[0m", cmdefines.0.iter().map(|(key, value)| format!("   \x1b[33m{: <28}\x1b[0m     `{value}`", key)).collect::<Vec<_>>().join("\n"))
+\x1b[37mOnly load page, syncplay and informational commands should be used from command line, the rest can only be used in (`:`) command mode inside the TUI.\x1b[0m", cmdefines.0.iter().map(|(key, value)| format!("   \x1b[33m{: <28}\x1b[0m     `{value}`", key)).collect::<Vec<_>>().join("\n"))
 }

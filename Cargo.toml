@@ -44,11 +44,17 @@ ratatui = {version = "0.30", default-features = false, features = ["serde"]}
 unicode-segmentation = "1"
 libmpv-sirno = { version = "2.0.2-fork.1", optional = true }
 
-rustypipe = { version = "0.11", features = ["userdata"] }
+rustypipe = { git = "https://github.com/Yoryoboy/rustypipe", branch = "yoryoboy", features = ["userdata"] }
 rookie = { version = "0.5", default-features = false, optional = true }
 futures = { version = "0.3", features = [ "executor" ] }
 tokio = { version = "1", features = [ "rt" ]}
 http_req = "0.14.1"
+# syncplay: watch progress pings. Same versions/TLS stack as rustypipe, no second TLS backend
+reqwest = { version = "0.12", default-features = false, features = ["default-tls"] }
+sha1 = "0.10"
+rand = "0.9"
+# syncplay: SIGINT/SIGTERM/SIGHUP set a flag (already in the tree through crossterm, no extra code pulled in)
+signal-hook = "0.3"
 
 # libmpv = { path = "libmpv-rs", optional = true, version = "2" }
 # tui-additions = {path = "../tui-additions", default-features = false, features = ["framework", "widgets"]}

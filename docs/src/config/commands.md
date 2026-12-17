@@ -96,6 +96,8 @@ Does not include custom env set in `main.yml`.
 |`hover-channel-url`|feed|Url of the currenly hovering channel.|
 |`hover-channel-id`|feed|ID of the currenly hovering channel.|
 |`hover-video-url`|feed|Url of the currenly hovering video.|
+|`hover-start`|trending, popular, search, library, history, account pages|Seconds to resume the hovered video at, from your YouTube account progress (`0` when unknown or finished).|
+|`hover-video-start`|feed|Seconds to resume the hovered video at (`0` when unknown or finished).|
 |`hover-video-id`|feed|ID of the currenly hovering video.|
 |`all-ids`|playlist|IDs of all videos in a playlist, separated with space.|
 |`offline-path`|Saved video and playlist only|Direct path to saved file.|

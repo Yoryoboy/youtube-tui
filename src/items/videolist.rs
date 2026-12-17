@@ -163,7 +163,12 @@ impl VideoList {
     }
 
     fn set_env(&self, framework: &mut FrameworkClean) {
-        // envs to set: hover-video-url and hover-video-id
+        // envs to set: hover-video-url, hover-video-id and hover-video-start
+        let start = self
+            .display
+            .item
+            .as_ref()
+            .map_or_else(|| "0".to_string(), |item| item.start_env());
         let id = if let Some(item) = &self.display.item {
             item.id().unwrap().to_string()
         } else {
@@ -183,6 +188,7 @@ impl VideoList {
                     ),
                 ),
                 (String::from("hover-video-id"), id),
+                (String::from("hover-video-start"), start),
             ]
             .into_iter(),
             &mut framework.data.state.get_mut::<StateEnvs>().unwrap().0,

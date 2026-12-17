@@ -82,6 +82,7 @@ pub(crate) fn video_item_convert(video: VideoItem) -> CommonVideo {
         live: video.is_live,
         premium: false,
         upcoming: video.is_upcoming,
+        watch_progress: video.watch_progress,
     }
 }
 

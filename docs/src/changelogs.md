@@ -4,6 +4,8 @@
 #### Added
 - YouTube account pages (`YT Feed`, `YT History`, `YT Subs`, `Watch Later`) using the login cookies of a local Chrome profile, see `account` in `main.yml`. Existing `pages.yml` files need the new buttons added to show them.
 - `loadpage ytfeed`, `loadpage ythistory`, `loadpage ytsubs` and `loadpage watchlater`.
+- `youtube-tui syncplay`: plays in mpv from where you left off on YouTube and reports watch progress back; default `p`/`a` bindings use it, with the new `${hover-start}`/`${hover-video-start}` envs.
+- rustypipe now comes from the `Yoryoboy/rustypipe` fork (watch progress, lockup durations, collaborative videos).
 
 ### v0.9.5 (latest)
 #### Fixed

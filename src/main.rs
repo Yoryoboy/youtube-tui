@@ -6,7 +6,11 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::{env, error::Error, io};
 use tui_additions::framework::{Framework, State};
-use youtube_tui::{exit, global::functions::text_command, init, run};
+use youtube_tui::{
+    exit,
+    global::functions::{syncplay, text_command},
+    init, run,
+};
 
 // stuff happening:
 //  1. setup the terminal
@@ -14,6 +18,13 @@ use youtube_tui::{exit, global::functions::text_command, init, run};
 //  3. restore the terminal
 //  4. unwrap errors
 fn main() -> Result<(), Box<dyn Error>> {
+    // `syncplay` is headless (no raw mode, no alternate screen) and takes the raw arguments,
+    // joining them with spaces would lose the quoting of the mpv arguments
+    let raw_args = env::args().skip(1).collect::<Vec<_>>();
+    if raw_args.first().map(String::as_str) == Some("syncplay") {
+        std::process::exit(syncplay::run(&raw_args[1..]));
+    }
+
     let args = env::args().skip(1).collect::<Vec<_>>().join(" ");
 
     if let Some(s) = text_command(&args) {

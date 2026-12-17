@@ -24,6 +24,16 @@ Below are the avaliable commands:
 loadpage [page]
 ```
 
+## Syncplay
+
+```
+youtube-tui syncplay {video-id|url} [start-seconds] [-- {mpv args}]
+```
+
+Plays a video in `mpv`, starting at `start-seconds`, and keeps your YouTube watch progress in sync while it plays: other devices resume where you stopped. It needs the `account` option in `main.yml`; without it the video still plays but nothing is reported. Anything that is not a YouTube video (playlists, channels, Invidious links) is passed to plain `mpv`.
+
+Progress is reported to YouTube with your account cookies, and every video played this way is added to your YouTube watch history.
+
 ## History
 
 `history` is used to manage page history (`Backspace` equivalent).

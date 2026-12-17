@@ -48,7 +48,7 @@ fn image_convert(thumb: Thumbnail) -> CommonImage {
     }
 }
 
-fn video_item_convert(video: VideoItem) -> CommonVideo {
+pub(crate) fn video_item_convert(video: VideoItem) -> CommonVideo {
     crate::global::common::CommonVideo {
         title: video.name,
         id: video.id,
@@ -113,7 +113,7 @@ fn playlist_item_convert(playlist: PlaylistItem) -> CommonPlaylist {
     }
 }
 
-fn channel_item_convert(channel: ChannelItem) -> CommonChannel {
+pub(crate) fn channel_item_convert(channel: ChannelItem) -> CommonChannel {
     crate::global::common::CommonChannel {
         name: channel.name,
         url: format!("https://www.youtube.com/channel/{}", channel.id),

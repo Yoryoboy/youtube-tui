@@ -58,6 +58,10 @@ Command to run when the page loads, you can use the `key` command to select an i
 |Trending|Any|Loads the trending page|
 |Popular|Any|Loads the popular page|
 |History|Any|Loads the watch history page|
+|YtFeed|Any|Loads the subscription feed of your YouTube account (see `account` in main.yml)|
+|YtHistory|Any|Loads the watch history of your YouTube account|
+|YtSubs|Any|Loads the channels your YouTube account is subscribed to|
+|WatchLater|Any|Loads the Watch Later playlist of your YouTube account|
 |ItemList|Main menu/search|Display multiple videos, channels, or playlists in a list|
 |SingleItemInfo|Single item|Display info of one single item (a single video or playlist)|
 |ChannelDisplay|Channel display|Display information of a channel, depending on the page|

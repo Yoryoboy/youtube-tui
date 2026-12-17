@@ -1,5 +1,10 @@
 # Changelogs
 
+### Unreleased
+#### Added
+- YouTube account pages (`YT Feed`, `YT History`, `YT Subs`, `Watch Later`) using the login cookies of a local Chrome profile, see `account` in `main.yml`. Existing `pages.yml` files need the new buttons added to show them.
+- `loadpage ytfeed`, `loadpage ythistory`, `loadpage ytsubs` and `loadpage watchlater`.
+
 ### v0.9.5 (latest)
 #### Fixed
 - Bumped dependencies to correctly use kitty image protocol.

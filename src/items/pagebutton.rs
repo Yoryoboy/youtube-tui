@@ -19,6 +19,10 @@ pub enum PageButton {
     History,
     Feed,
     Library,
+    YtFeed,
+    YtHistory,
+    YtSubs,
+    WatchLater,
 }
 
 impl PageButton {
@@ -41,6 +45,10 @@ impl PageButton {
             Self::History => Page::MainMenu(MainMenuPage::History),
             Self::Feed => Page::Feed,
             Self::Library => Page::MainMenu(MainMenuPage::Library),
+            Self::YtFeed => Page::MainMenu(MainMenuPage::YtFeed),
+            Self::YtHistory => Page::MainMenu(MainMenuPage::YtHistory),
+            Self::YtSubs => Page::MainMenu(MainMenuPage::YtSubs),
+            Self::WatchLater => Page::MainMenu(MainMenuPage::WatchLater),
         }
     }
 
@@ -66,6 +74,10 @@ impl Display for PageButton {
             Self::History => "History",
             Self::Feed => "Feed",
             Self::Library => "Library",
+            Self::YtFeed => "YT Feed",
+            Self::YtHistory => "YT History",
+            Self::YtSubs => "YT Subs",
+            Self::WatchLater => "Watch Later",
         })
     }
 }

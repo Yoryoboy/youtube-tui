@@ -16,13 +16,15 @@ exclude = ["/docs", "/LICENSE", "/threadcounter.sh", "/PKGBUILD"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
-default = ["sixel", "halfblock", "clipboard", "mpv", "rustypipe"]
+default = ["sixel", "halfblock", "clipboard", "mpv", "rustypipe", "account"]
 sixel = ["viuer/sixel"]
 halfblock = ["viuer"]
 clipboard = ["dep:clipboard"]
 mpv = ["dep:libmpv-sirno"]
 invidious = ["invidious/httpreq_sync"]
 rustypipe = []
+# YouTube account pages, logging in with cookies read from a local Chrome profile
+account = ["rustypipe", "dep:rookie"]
 
 [dependencies]
 serde = {version = "1.0", default-features = false, features = ["derive"]}
@@ -42,7 +44,8 @@ ratatui = {version = "0.30", default-features = false, features = ["serde"]}
 unicode-segmentation = "1"
 libmpv-sirno = { version = "2.0.2-fork.1", optional = true }
 
-rustypipe = "0.11"
+rustypipe = { version = "0.11", features = ["userdata"] }
+rookie = { version = "0.5", default-features = false, optional = true }
 futures = { version = "0.3", features = [ "executor" ] }
 tokio = { version = "1", features = [ "rt" ]}
 http_req = "0.14.1"

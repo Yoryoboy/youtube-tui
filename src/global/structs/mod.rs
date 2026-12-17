@@ -1,4 +1,5 @@
 //! enums and structs
+mod account;
 mod errors;
 mod history;
 mod item;
@@ -16,6 +17,7 @@ mod tasks;
 
 mod providers;
 
+pub use account::*;
 pub use errors::*;
 pub use history::*;
 pub use item::*;

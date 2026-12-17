@@ -32,4 +32,6 @@ watchhistory:
 
 Specifications are same as [`comamnds.yml`](commands.md), the exact same envs can be used.
 
+The YouTube account pages (`YT Feed`, `YT History`, `YT Subs` and `Watch Later`) use the `libray` bindings.
+
 Default bindings can be found in [this section](../commands.md#command-bindings).

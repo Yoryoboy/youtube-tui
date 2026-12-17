@@ -172,6 +172,14 @@ pub enum PageItems {
     Feed,
     /// the library button which loads the saved page
     Library,
+    /// loads the subscription feed of the YouTube account
+    YtFeed,
+    /// loads the watch history of the YouTube account
+    YtHistory,
+    /// loads the channels the YouTube account is subscribed to
+    YtSubs,
+    /// loads the Watch Later playlist of the YouTube account
+    WatchLater,
     /// Feed list (channels)
     ChannelList,
     /// Feed list (videos)
@@ -200,6 +208,10 @@ impl PageItems {
             Self::History => Box::new(PageButton::History),
             Self::Feed => Box::new(PageButton::Feed),
             Self::Library => Box::new(PageButton::Library),
+            Self::YtFeed => Box::new(PageButton::YtFeed),
+            Self::YtHistory => Box::new(PageButton::YtHistory),
+            Self::YtSubs => Box::new(PageButton::YtSubs),
+            Self::WatchLater => Box::new(PageButton::WatchLater),
             Self::ChannelList => Box::<ChannelList>::default(),
             Self::VideoList => Box::<VideoList>::default(),
             Self::MessageBar => Box::<MessageBar>::default(),
@@ -220,6 +232,10 @@ impl PageItems {
             | Self::History
             | Self::Feed
             | Self::Library
+            | Self::YtFeed
+            | Self::YtHistory
+            | Self::YtSubs
+            | Self::WatchLater
             | Self::ChannelMain
             | Self::ChannelVideos
             | Self::ChannelPlaylists => Constraint::Length(15),
@@ -240,6 +256,10 @@ impl PageItems {
             | Self::History
             | Self::Feed
             | Self::Library
+            | Self::YtFeed
+            | Self::YtHistory
+            | Self::YtSubs
+            | Self::WatchLater
             | Self::ChannelMain
             | Self::ChannelVideos
             | Self::ChannelPlaylists
@@ -287,11 +307,22 @@ fn main_menu_default() -> PageConfig {
                 vec![PageItems::Library, PageItems::Feed, PageItems::History],
                 true,
             ),
+            PageRow::from_vec(
+                vec![
+                    PageItems::YtFeed,
+                    PageItems::YtHistory,
+                    PageItems::YtSubs,
+                    PageItems::WatchLater,
+                ],
+                true,
+            ),
             PageRow::from_vec(vec![PageItems::ItemList], false),
             PageRow::from_vec(vec![PageItems::MessageBar], false),
         ],
         message: String::from("Loading main menu..."),
-        command: String::from("key Esc 0 ;; key Down 0 ;; key Down 0 ;; key Enter 0"),
+        command: String::from(
+            "key Esc 0 ;; key Down 0 ;; key Down 0 ;; key Down 0 ;; key Enter 0",
+        ),
     }
 }
 

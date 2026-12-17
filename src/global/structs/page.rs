@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 
 use crate::config::*;
+use crate::global::structs::AccountList;
 use tui_additions::framework::Framework;
 use typemap::Key;
 
@@ -59,6 +60,27 @@ pub enum MainMenuPage {
     Popular,
     History,
     Library,
+    /// subscription feed of the logged in YouTube account
+    YtFeed,
+    /// watch history of the logged in YouTube account
+    YtHistory,
+    /// channels the logged in YouTube account is subscribed to
+    YtSubs,
+    /// Watch Later playlist of the logged in YouTube account
+    WatchLater,
+}
+
+impl MainMenuPage {
+    /// the YouTube account list displayed by this page, if any
+    pub fn account_list(&self) -> Option<AccountList> {
+        match self {
+            Self::YtFeed => Some(AccountList::Feed),
+            Self::YtHistory => Some(AccountList::History),
+            Self::YtSubs => Some(AccountList::Subscriptions),
+            Self::WatchLater => Some(AccountList::WatchLater),
+            Self::Trending | Self::Popular | Self::History | Self::Library => None,
+        }
+    }
 }
 
 /// variants of the coannel display page

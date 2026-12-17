@@ -40,7 +40,14 @@ impl CommandBindings {
             Page::MainMenu(MainMenuPage::Trending) => get_command(key, &self.trending),
             Page::MainMenu(MainMenuPage::Popular) => get_command(key, &self.popular),
             Page::MainMenu(MainMenuPage::History) => get_command(key, &self.watchhistory),
-            Page::MainMenu(MainMenuPage::Library) => get_command(key, &self.libray),
+            // account pages list videos and channels like the library does
+            Page::MainMenu(
+                MainMenuPage::Library
+                | MainMenuPage::YtFeed
+                | MainMenuPage::YtHistory
+                | MainMenuPage::YtSubs
+                | MainMenuPage::WatchLater,
+            ) => get_command(key, &self.libray),
             Page::Feed => get_command(key, &self.feed),
             Page::SingleItem(SingleItemPage::Video(_)) => get_command(key, &self.video),
             Page::SingleItem(SingleItemPage::Playlist(_)) => get_command(key, &self.playlist),

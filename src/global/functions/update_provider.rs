@@ -73,6 +73,20 @@ pub fn update_provider(data: &mut FrameworkData) {
                 }
             },
         )],
+        Page::MainMenu(
+            page @ (MainMenuPage::YtFeed
+            | MainMenuPage::YtHistory
+            | MainMenuPage::YtSubs
+            | MainMenuPage::WatchLater),
+        ) => vec![(
+            String::from("url"),
+            String::from(match page {
+                MainMenuPage::YtFeed => "https://www.youtube.com/feed/subscriptions",
+                MainMenuPage::YtHistory => "https://www.youtube.com/feed/history",
+                MainMenuPage::YtSubs => "https://www.youtube.com/feed/channels",
+                _ => "https://www.youtube.com/playlist?list=WL",
+            }),
+        )],
         Page::MainMenu(MainMenuPage::Library) => vec![(
             String::from("url"),
             match status.provider {

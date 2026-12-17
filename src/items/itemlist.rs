@@ -413,6 +413,13 @@ impl FrameworkItem for ItemList {
                 let history = framework.data.global.get::<WatchHistory>().unwrap();
                 self.items = history.0.clone().into_iter().rev().collect();
             }
+            Page::MainMenu(menu_page) if menu_page.account_list().is_some() => {
+                self.items = load_account_list(
+                    menu_page.account_list().unwrap(),
+                    &mainconfig.account,
+                    image_index,
+                )?;
+            }
             Page::Search(search) => {
                 self.items = SearchProviderWrapper::search(search)?
                     .into_iter()

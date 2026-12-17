@@ -1,6 +1,8 @@
-//! `youtube-tui syncplay <video-id> [start-seconds] [-- <extra mpv args...>]`
+//! `youtube-tui syncplay <video-id|url> [start-seconds] [-- <extra mpv args...>]`
 //!
 //! Headless command: plays a video in an external mpv and reports the watch progress to YouTube.
+//! Targets that are not a single YouTube video (playlists, channels, Invidious links, ...) are
+//! handed to a plain `mpv` without syncing anything.
 //! The login cookie is a secret: it is only kept in memory, never printed or logged.
 
 use crate::{
@@ -13,28 +15,90 @@ use sha1::{Digest, Sha1};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{net::UnixStream, process::ExitStatusExt},
+    os::unix::{
+        net::UnixStream,
+        process::{CommandExt, ExitStatusExt},
+    },
     path::{Path, PathBuf},
-    process::{Command, ExitStatus},
-    sync::mpsc,
+    process::{Child, Command, ExitStatus},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-pub const USAGE: &str = "Usage: `syncplay {video-id} [start-seconds] [-- {mpv args}]`";
+pub const USAGE: &str = "Usage: `syncplay {video-id|url} [start-seconds] [-- {mpv args}]`";
 
 const ORIGIN: &str = "https://www.youtube.com";
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// Used when the `/player` response does not tell the web client version
 const FALLBACK_CLIENT_VERSION: &str = "2.20241216.05.00";
+/// Hosts that may receive the login cookie, `s.youtube.com` is rewritten to `www.youtube.com`
+const PING_HOSTS: [&str; 2] = ["www.youtube.com", "s.youtube.com"];
+/// How long mpv gets to quit on its own after syncplay was told to stop
+const MPV_GRACE: Duration = Duration::from_secs(1);
+/// How long queued pings may still be sent after a signal
+const SIGNAL_DRAIN: Duration = Duration::from_secs(3);
+/// How long the last pings may take after mpv quit on its own
+const EXIT_DRAIN: Duration = Duration::from_secs(15);
+/// A position jump bigger than the wall time that passed by more than this is a seek
+const SEEK_SLACK_SECS: f64 = 2.0;
 const CPN_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /// Parsed `syncplay` command line
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyncplayArgs {
+    /// The video to sync, empty when `passthrough` is set
     pub video_id: String,
+    /// A target that is not a single YouTube video: plain mpv, nothing is synced
+    pub passthrough: Option<String>,
     pub start: f64,
     pub mpv_args: Vec<String>,
+}
+
+fn is_video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Video id of a `watch?v=`, `youtu.be/`, `/embed/` or `/shorts/` YouTube URL
+pub fn video_id_from_url(target: &str) -> Option<String> {
+    let url = reqwest::Url::parse(target).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let mut segments = url.path_segments()?;
+    let id = match url.host_str()?.to_ascii_lowercase().as_str() {
+        "youtu.be" => segments.next()?.to_string(),
+        "youtube.com"
+        | "www.youtube.com"
+        | "m.youtube.com"
+        | "youtube-nocookie.com"
+        | "www.youtube-nocookie.com" => match segments.next()? {
+            "watch" => url
+                .query_pairs()
+                .find(|(key, _)| key == "v")
+                .map(|(_, value)| value.into_owned())?,
+            "embed" | "shorts" => segments.next()?.to_string(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    is_video_id(&id).then_some(id)
+}
+
+/// Arguments of a plain `mpv <target>`, honouring the start position
+pub fn passthrough_mpv_args(target: &str, start: f64, extra: &[String]) -> Vec<String> {
+    let mut args = vec![target.to_string()];
+    if start > 0.0 {
+        args.push(format!("--start={start}"));
+    }
+    args.extend(extra.iter().cloned());
+    args
 }
 
 /// Parse the arguments following `syncplay`, keeping everything after `--` untouched.
@@ -46,16 +110,19 @@ pub fn parse_args(args: &[String]) -> Result<SyncplayArgs, String> {
         None => (args, Vec::new()),
     };
 
-    let Some(video_id) = own.first() else {
+    let Some(target) = own.first() else {
         return fail("Missing video ID");
     };
-    if video_id.len() != 11
-        || !video_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return fail(&format!("Invalid video ID `{video_id}`"));
-    }
+    let (video_id, passthrough) = if is_video_id(target) {
+        (target.clone(), None)
+    } else if target.contains("://") {
+        match video_id_from_url(target) {
+            Some(id) => (id, None),
+            None => (String::new(), Some(target.clone())),
+        }
+    } else {
+        return fail(&format!("Invalid video ID `{target}`"));
+    };
 
     let start = match own.get(1) {
         None => 0.0,
@@ -72,7 +139,8 @@ pub fn parse_args(args: &[String]) -> Result<SyncplayArgs, String> {
     }
 
     Ok(SyncplayArgs {
-        video_id: video_id.clone(),
+        video_id,
+        passthrough,
         start,
         mpv_args,
     })
@@ -197,6 +265,20 @@ pub struct PingContext {
 /// Build the URL of a ping from the tracking `baseUrl`
 pub fn build_ping_url(base: &str, ctx: &PingContext, ping: &Ping) -> Result<String, String> {
     let mut url = reqwest::Url::parse(base).map_err(|e| format!("invalid tracking URL: {e}"))?;
+    // the cookie goes along with every ping, so it must only ever reach YouTube
+    let allowed = url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url
+            .host_str()
+            .is_some_and(|host| PING_HOSTS.contains(&host));
+    if !allowed {
+        return Err(format!(
+            "refusing to send progress to `{}`, only {ORIGIN} is trusted",
+            url.host_str().unwrap_or("?")
+        ));
+    }
     if url.host_str() == Some("s.youtube.com") {
         url.set_host(Some("www.youtube.com"))
             .map_err(|e| format!("invalid tracking URL: {e}"))?;
@@ -286,6 +368,8 @@ pub struct Tracker {
     scheduler: Scheduler,
     started_at: Option<f64>,
     last_pos: f64,
+    /// wall time of the poll that returned `last_pos`
+    last_pos_at: f64,
     segment_start: f64,
     paused: bool,
 }
@@ -302,6 +386,7 @@ impl Tracker {
             scheduler: Scheduler::new(),
             started_at: None,
             last_pos: 0.0,
+            last_pos_at: 0.0,
             segment_start: 0.0,
             paused: false,
         }
@@ -309,16 +394,14 @@ impl Tracker {
 
     /// `elapsed` is the wall time since mpv was launched, `pos`/`paused` the polled properties
     pub fn tick(&mut self, elapsed: f64, pos: Option<f64>, paused: Option<bool>) -> Vec<Ping> {
-        if let Some(pos) = pos {
-            self.last_pos = pos;
-        }
-
         let Some(started_at) = self.started_at else {
             // playback starts once mpv reports a position
             let Some(pos) = pos else {
                 return Vec::new();
             };
             self.started_at = Some(elapsed);
+            self.last_pos = pos;
+            self.last_pos_at = elapsed;
             self.segment_start = pos;
             self.paused = paused.unwrap_or(false);
             return vec![Ping {
@@ -339,6 +422,21 @@ impl Tracker {
         }
         // always advance the schedule, a pause ping also counts as one
         let due = self.scheduler.due(rt);
+
+        if let Some(pos) = pos {
+            let moved = pos - self.last_pos;
+            let seeked = moved < 0.0 || moved > (elapsed - self.last_pos_at) + SEEK_SLACK_SECS;
+            self.last_pos_at = elapsed;
+            if seeked {
+                // close the segment where it was before the jump, the next one starts at the target
+                let closed = self.watchtime(rt, false);
+                self.last_pos = pos;
+                self.segment_start = pos;
+                return vec![closed];
+            }
+            self.last_pos = pos;
+        }
+
         if !(due || toggled) {
             return Vec::new();
         }
@@ -355,7 +453,8 @@ impl Tracker {
         let ping = Ping {
             kind: PingKind::Watchtime,
             cmt: self.last_pos,
-            st: self.segment_start,
+            // never report a segment that ends before it starts
+            st: self.segment_start.min(self.last_pos),
             et: self.last_pos,
             rt,
             paused: self.paused,
@@ -477,10 +576,31 @@ async fn send_ping(
     }
 }
 
+/// Warnings of the ping worker. They are only printed once mpv has quit, so they never garble
+/// its terminal output.
+#[derive(Debug, Clone, Default)]
+pub struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl Warnings {
+    pub fn push(&self, warning: impl Into<String>) {
+        if let Ok(mut warnings) = self.0.lock() {
+            warnings.push(warning.into());
+        }
+    }
+
+    /// Everything buffered so far, oldest first
+    pub fn take(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .map(|mut warnings| std::mem::take(&mut *warnings))
+            .unwrap_or_default()
+    }
+}
+
 /// Fetches the tracking info, then sends the pings it receives, one at a time.
-/// Reports its first failure once on stderr and never panics the player.
-fn ping_worker(cookie: String, video_id: String, pings: mpsc::Receiver<Ping>) {
-    let warn = |what: &str| eprintln!("syncplay: warning: {what}, progress will not be synced");
+/// Its first failure is buffered as a warning and it never panics the player.
+fn ping_worker(cookie: String, video_id: String, pings: mpsc::Receiver<Ping>, warnings: Warnings) {
+    let warn = |what: &str| warnings.push(format!("{what}, progress will not be synced"));
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -496,6 +616,8 @@ fn ping_worker(cookie: String, video_id: String, pings: mpsc::Receiver<Ping>) {
         let tracking = fetch_tracking(&cookie, &video_id).await?;
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
+            // the cookie must never follow a redirect elsewhere
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| e.to_string())?;
         Ok::<_, String>((tracking, http))
@@ -529,7 +651,7 @@ fn ping_worker(cookie: String, video_id: String, pings: mpsc::Receiver<Ping>) {
         if let Err(e) = result {
             if !warned {
                 warned = true;
-                eprintln!("syncplay: warning: a progress ping failed ({e}), playback continues");
+                warnings.push(format!("a progress ping failed ({e}), playback continues"));
             }
         }
     }
@@ -577,11 +699,45 @@ impl Ipc {
     }
 }
 
-fn exit_code(status: ExitStatus) -> i32 {
+/// mpv's exit code, `128 + signal` when it was killed and 1 when its status is unknown
+pub fn exit_code(status: Option<ExitStatus>) -> i32 {
     status
-        .code()
-        .or_else(|| status.signal().map(|signal| 128 + signal))
+        .and_then(|status| {
+            status
+                .code()
+                .or_else(|| status.signal().map(|signal| 128 + signal))
+        })
         .unwrap_or(1)
+}
+
+fn mpv_start_error(e: std::io::Error) -> i32 {
+    eprintln!("syncplay: could not start mpv: {e}");
+    if e.kind() == std::io::ErrorKind::NotFound {
+        127
+    } else {
+        1
+    }
+}
+
+/// Plain `mpv <target>`: replaces this process, so there is nothing left to sync or clean up
+fn run_passthrough(target: &str, start: f64, extra: &[String]) -> i32 {
+    let e = Command::new("mpv")
+        .args(passthrough_mpv_args(target, start, extra))
+        .exec();
+    mpv_start_error(e)
+}
+
+/// Lets mpv quit on its own for a moment (it usually got the same signal), then kills it
+fn stop_mpv(child: &mut Child) -> Option<ExitStatus> {
+    let deadline = Instant::now() + MPV_GRACE;
+    while Instant::now() < deadline {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Some(status);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    child.wait().ok()
 }
 
 /// Runs the `syncplay` command with the arguments following it, returns the exit code
@@ -593,6 +749,9 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+    if let Some(target) = &args.passthrough {
+        return run_passthrough(target, args.start, &args.mpv_args);
+    }
 
     // loaded before mpv takes over the terminal, so the warning does not garble its output
     let cookie = match load_cookie() {
@@ -602,6 +761,16 @@ pub fn run(args: &[String]) -> i32 {
             None
         }
     };
+
+    // SIGINT, SIGTERM and SIGHUP only set the number of the signal, the loop below does the work
+    let signal = Arc::new(AtomicUsize::new(0));
+    for number in [
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGHUP,
+    ] {
+        let _ = signal_hook::flag::register_usize(number, Arc::clone(&signal), number as usize);
+    }
 
     let socket = ipc_socket_path(
         std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
@@ -621,25 +790,22 @@ pub fn run(args: &[String]) -> i32 {
         .spawn()
     {
         Ok(child) => child,
-        Err(e) => {
-            eprintln!("syncplay: could not start mpv: {e}");
-            return if e.kind() == std::io::ErrorKind::NotFound {
-                127
-            } else {
-                1
-            };
-        }
+        Err(e) => return mpv_start_error(e),
     };
     let started = Instant::now();
 
-    let (pings, worker) = match cookie {
+    let warnings = Warnings::default();
+    let (pings, worker_done) = match cookie {
         Some(cookie) => {
             let (tx, rx) = mpsc::channel();
+            let (done_tx, done_rx) = mpsc::channel::<()>();
             let video_id = args.video_id.clone();
-            (
-                Some(tx),
-                Some(thread::spawn(move || ping_worker(cookie, video_id, rx))),
-            )
+            let worker_warnings = warnings.clone();
+            thread::spawn(move || {
+                ping_worker(cookie, video_id, rx, worker_warnings);
+                let _ = done_tx.send(());
+            });
+            (Some(tx), Some(done_rx))
         }
         None => (None, None),
     };
@@ -649,12 +815,15 @@ pub fn run(args: &[String]) -> i32 {
     let mut last_poll: Option<Instant> = None;
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status,
+            Ok(Some(status)) => break Some(status),
             Ok(None) => {}
             Err(e) => {
                 eprintln!("syncplay: lost track of mpv: {e}");
-                break child.wait().unwrap_or_default();
+                break child.wait().ok();
             }
+        }
+        if signal.load(Ordering::SeqCst) != 0 {
+            break stop_mpv(&mut child);
         }
 
         if let Some(pings) = &pings {
@@ -683,19 +852,33 @@ pub fn run(args: &[String]) -> i32 {
         }
         thread::sleep(Duration::from_millis(100));
     };
+    let signalled = signal.load(Ordering::SeqCst);
 
+    // the last position we saw goes out as the final ping, then the queue gets a bounded time to drain
     if let Some(pings) = pings {
         if let Some(ping) = tracker.finish(started.elapsed().as_secs_f64()) {
             let _ = pings.send(ping);
         }
         drop(pings);
     }
-    if let Some(worker) = worker {
-        let _ = worker.join();
+    if let Some(done) = worker_done {
+        let drain = if signalled != 0 {
+            SIGNAL_DRAIN
+        } else {
+            EXIT_DRAIN
+        };
+        let _ = done.recv_timeout(drain);
     }
     let _ = fs::remove_file(&socket);
+    for warning in warnings.take() {
+        eprintln!("syncplay: warning: {warning}");
+    }
 
-    exit_code(status)
+    if signalled != 0 {
+        128 + signalled as i32
+    } else {
+        exit_code(status)
+    }
 }
 
 #[cfg(test)]
@@ -715,6 +898,7 @@ mod tests {
             args,
             SyncplayArgs {
                 video_id: "dQw4w9WgXcQ".into(),
+                passthrough: None,
                 start: 973.0,
                 mpv_args: strs(&["--no-video"]),
             }
@@ -1110,5 +1294,232 @@ mod tests {
         );
         let args = mpv_command_args("dQw4w9WgXcQ", 12.5, Path::new("/s"), &[]);
         assert_eq!(args[1], "--start=12.5");
+    }
+
+    // ---- targets: ids and URLs ----
+
+    const ID: &str = "dQw4w9WgXcQ";
+
+    #[test]
+    fn extracts_the_id_of_every_youtube_video_url_shape() {
+        for url in [
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtube.com/watch?v=dQw4w9WgXcQ",
+            "http://youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://youtu.be/dQw4w9WgXcQ?t=42",
+            "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+            "https://youtube.com/shorts/dQw4w9WgXcQ/",
+        ] {
+            assert_eq!(video_id_from_url(url).as_deref(), Some(ID), "{url}");
+        }
+    }
+
+    #[test]
+    fn other_urls_have_no_video_id() {
+        for url in [
+            "https://www.youtube.com/playlist?list=PLabcdefghijk",
+            "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw/videos",
+            "https://www.youtube.com/@somebody/videos",
+            "https://www.youtube.com/watch",
+            "https://www.youtube.com/watch?v=short",
+            "https://www.youtube.com/embed/",
+            "https://invidious.example.com/watch?v=dQw4w9WgXcQ",
+            "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+            "ftp://youtube.com/watch?v=dQw4w9WgXcQ",
+            "not a url",
+            "dQw4w9WgXcQ",
+        ] {
+            assert_eq!(video_id_from_url(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn parse_args_accepts_a_video_url_like_an_id() {
+        let args = parse_args(&strs(&[
+            "https://youtu.be/dQw4w9WgXcQ?t=5",
+            "973",
+            "--",
+            "--no-video",
+        ]))
+        .unwrap();
+        assert_eq!(args.video_id, ID);
+        assert_eq!(args.passthrough, None);
+        assert_eq!(args.start, 973.0);
+        assert_eq!(args.mpv_args, strs(&["--no-video"]));
+        // a bare id is never a passthrough either
+        assert_eq!(parse_args(&strs(&[ID])).unwrap().passthrough, None);
+    }
+
+    #[test]
+    fn parse_args_passes_other_targets_through_to_mpv() {
+        for target in [
+            "https://www.youtube.com/playlist?list=PLabcdefghijk",
+            "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw/videos",
+            "https://invidious.example.com/watch?v=dQw4w9WgXcQ",
+        ] {
+            let args = parse_args(&strs(&[target, "30", "--", "--no-video"])).unwrap();
+            assert_eq!(args.passthrough.as_deref(), Some(target));
+            assert_eq!(args.start, 30.0);
+            assert_eq!(args.mpv_args, strs(&["--no-video"]));
+        }
+        // still validated: not an id, not a URL
+        assert!(parse_args(&strs(&["nope"])).is_err());
+    }
+
+    #[test]
+    fn passthrough_runs_plain_mpv_with_start_and_extra_args() {
+        let extra = strs(&["--no-video", "--title=a b"]);
+        assert_eq!(
+            passthrough_mpv_args("https://example.com/list", 30.0, &extra),
+            strs(&[
+                "https://example.com/list",
+                "--start=30",
+                "--no-video",
+                "--title=a b"
+            ])
+        );
+        // no start given (or 0): nothing added, and never an IPC socket
+        assert_eq!(
+            passthrough_mpv_args("https://example.com/list", 0.0, &[]),
+            strs(&["https://example.com/list"])
+        );
+    }
+
+    // ---- ping host allowlist ----
+
+    fn watchtime_ping() -> Ping {
+        Ping {
+            kind: PingKind::Watchtime,
+            cmt: 1.0,
+            st: 0.0,
+            et: 1.0,
+            rt: 1.0,
+            paused: false,
+            final_ping: false,
+        }
+    }
+
+    #[test]
+    fn pings_only_go_to_youtube_hosts_over_https() {
+        for base in [
+            "https://www.youtube.com/api/stats/watchtime?docid=a",
+            "https://s.youtube.com/api/stats/watchtime?docid=a",
+        ] {
+            let url = build_ping_url(base, &ctx(), &watchtime_ping()).unwrap();
+            assert!(
+                url.starts_with("https://www.youtube.com/api/stats/watchtime?"),
+                "{url}"
+            );
+        }
+        for base in [
+            "https://evil.example.com/api/stats/watchtime",
+            "https://www.youtube.com.evil.example/api",
+            "https://s.youtube.com.evil.example/api",
+            "https://www.youtube.com@evil.example/api",
+            "https://youtube.com/api",
+            "https://m.youtube.com/api",
+            "https://notyoutube.com/api",
+            "http://www.youtube.com/api/stats/watchtime",
+            "http://s.youtube.com/api/stats/watchtime",
+            "https://www.youtube.com:8443/api",
+            "https://user:pass@www.youtube.com/api",
+            "ftp://www.youtube.com/api",
+        ] {
+            assert!(
+                build_ping_url(base, &ctx(), &watchtime_ping()).is_err(),
+                "{base}"
+            );
+        }
+    }
+
+    // ---- seeks ----
+
+    #[test]
+    fn tracker_forward_seek_closes_the_segment_before_the_jump() {
+        let mut t = Tracker::new();
+        t.tick(1.0, Some(100.0), Some(false));
+        assert!(t.tick(2.0, Some(101.0), Some(false)).is_empty());
+        // 1 s later the position is 599 s further: a seek
+        let w = t.tick(3.0, Some(700.0), Some(false));
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].kind, PingKind::Watchtime);
+        assert_eq!((w[0].st, w[0].et, w[0].cmt), (100.0, 101.0, 101.0));
+        assert!(!w[0].final_ping);
+        // the next segment starts at the new position
+        let w = t.tick(11.0, Some(708.0), Some(false));
+        assert_eq!((w[0].st, w[0].et), (700.0, 708.0));
+    }
+
+    #[test]
+    fn tracker_backward_seek_never_sends_st_after_et() {
+        let mut t = Tracker::new();
+        t.tick(1.0, Some(500.0), Some(false));
+        t.tick(2.0, Some(501.0), Some(false));
+        let w = t.tick(3.0, Some(20.0), Some(false));
+        assert_eq!(w.len(), 1);
+        assert_eq!((w[0].st, w[0].et), (500.0, 501.0));
+        let w = t.tick(11.0, Some(28.0), Some(false));
+        assert_eq!((w[0].st, w[0].et), (20.0, 28.0));
+        // and the final ping after a seek is still ordered
+        t.tick(12.0, Some(29.0), Some(false));
+        let f = t.finish(13.0).unwrap();
+        assert!(f.st <= f.et, "{f:?}");
+        assert_eq!((f.st, f.et), (28.0, 29.0));
+    }
+
+    #[test]
+    fn tracker_seek_right_after_the_start_has_a_valid_segment() {
+        let mut t = Tracker::new();
+        t.tick(1.0, Some(300.0), Some(false));
+        let w = t.tick(2.0, Some(10.0), Some(false));
+        assert_eq!(w.len(), 1);
+        assert_eq!((w[0].st, w[0].et), (300.0, 300.0));
+        let f = t.finish(3.0).unwrap();
+        assert_eq!((f.st, f.et), (10.0, 10.0));
+    }
+
+    #[test]
+    fn tracker_normal_play_pause_and_small_gaps_are_not_seeks() {
+        let mut t = Tracker::new();
+        t.tick(1.0, Some(0.0), Some(false));
+        // 2 s of media in 1 s of wall time (2x speed) is within the slack
+        assert!(t.tick(2.0, Some(2.0), Some(false)).is_empty());
+        // polling stalled for 5 s, media advanced the same
+        assert!(t.tick(7.0, Some(7.0), Some(false)).is_empty());
+        // paused: position stays put
+        let w = t.tick(8.0, Some(7.0), Some(true));
+        assert_eq!(w.len(), 1);
+        assert_eq!((w[0].st, w[0].et), (0.0, 7.0));
+        assert!(t.tick(9.0, Some(7.0), Some(true)).is_empty());
+    }
+
+    // ---- exit code ----
+
+    #[test]
+    fn exit_code_follows_mpv_and_is_1_when_unknown() {
+        assert_eq!(exit_code(Some(ExitStatus::from_raw(0))), 0);
+        assert_eq!(exit_code(Some(ExitStatus::from_raw(3 << 8))), 3);
+        // killed by SIGKILL
+        assert_eq!(exit_code(Some(ExitStatus::from_raw(9))), 137);
+        assert_eq!(exit_code(None), 1);
+    }
+
+    // ---- warnings ----
+
+    #[test]
+    fn warnings_are_buffered_in_order_until_taken() {
+        let warnings = Warnings::default();
+        let shared = warnings.clone();
+        shared.push("first");
+        warnings.push(String::from("second"));
+        assert_eq!(warnings.take(), strs(&["first", "second"]));
+        assert!(warnings.take().is_empty());
     }
 }

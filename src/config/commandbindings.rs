@@ -174,6 +174,35 @@ const Q: &str = "\"";
 #[cfg(not(target_os = "windows"))]
 const Q: &str = "'";
 
+/// `p`: play a video in mpv through `youtube-tui syncplay`, which resumes it and reports the
+/// progress to YouTube. `url` and `start` are the names of the envs to read, `start` is `None`
+/// on pages that do not set one (playback then starts from the beginning).
+/// `youtube-tui` is looked up in `PATH`.
+fn video_binding(url: &str, start: Option<&str>) -> (KeyCodeSerde, HashMap<u8, String>) {
+    let start = start.map_or(String::new(), |start| format!(" ${{{start}}}"));
+    (
+        KeyCodeSerde::Char('p'),
+        HashMap::from([(
+            2,
+            format!("parrun youtube-tui syncplay {Q}${{{url}}}{Q}{start}"),
+        )]),
+    )
+}
+
+/// `a`: like `p`, audio only in a terminal
+fn audio_binding(url: &str, start: Option<&str>) -> (KeyCodeSerde, HashMap<u8, String>) {
+    let start = start.map_or(String::new(), |start| format!(" ${{{start}}}"));
+    (
+        KeyCodeSerde::Char('a'),
+        HashMap::from([(
+            2,
+            format!(
+                "parrun ${{terminal-emulator}} youtube-tui syncplay {Q}${{{url}}}{Q}{start} -- --no-video"
+            ),
+        )]),
+    )
+}
+
 fn global_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
         (
@@ -217,9 +246,9 @@ fn global_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
 
 fn search_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", Some("hover-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", Some("hover-start")),
     ])
 }
 
@@ -229,41 +258,41 @@ fn channel_main_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
 
 fn channel_playlists_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", None),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", None),
     ])
 }
 
 fn channel_videos_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", None),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", None),
     ])
 }
 
 fn playlist_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", None),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", None),
     ])
 }
 
 fn popular_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", Some("hover-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", Some("hover-start")),
     ])
 }
 
 fn trending_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", Some("hover-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", Some("hover-start")),
     ])
 }
 
@@ -273,34 +302,181 @@ fn video_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
 
 fn watchhistory_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", Some("hover-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", Some("hover-start")),
     ])
 }
 
 fn feed_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (
-            KeyCodeSerde::Char('a'),
-            HashMap::from([(
-                2,
-                format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-video-url}}{Q} --no-video"),
-            )]),
-        ),
+        audio_binding("hover-video-url", Some("hover-video-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-channel-url}}/videos{Q} --no-video --loop-playlist=inf --shuffle"))])),
         (KeyCodeSerde::Char('P'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-channel-url}}/videos{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (
-            KeyCodeSerde::Char('p'),
-            HashMap::from([(2, format!("parrun mpv {Q}${{hover-video-url}}{Q}"))]),
-        ),
+        video_binding("hover-video-url", Some("hover-video-start")),
     ])
 }
 
 fn library_default() -> HashMap<KeyCodeSerde, HashMap<u8, String>> {
     HashMap::from([
-        (KeyCodeSerde::Char('a'), HashMap::from([(2, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video"))])),
+        audio_binding("hover-url", Some("hover-start")),
         (KeyCodeSerde::Char('A'), HashMap::from([(1, format!("parrun ${{terminal-emulator}} mpv {Q}${{hover-url}}{Q} --no-video --loop-playlist=inf --shuffle"))])),
-        (KeyCodeSerde::Char('p'), HashMap::from([(2, format!("parrun mpv {Q}${{hover-url}}{Q}"))])),
+        video_binding("hover-url", Some("hover-start")),
     ])
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn binding(map: &HashMap<KeyCodeSerde, HashMap<u8, String>>, key: char, modifiers: u8) -> &str {
+        map.get(&KeyCodeSerde::Char(key))
+            .and_then(|modifiers_map| modifiers_map.get(&modifiers))
+            .unwrap_or_else(|| panic!("no binding for `{key}`"))
+    }
+
+    const P_START: &str = "parrun youtube-tui syncplay '${hover-url}' ${hover-start}";
+    const A_START: &str =
+        "parrun ${terminal-emulator} youtube-tui syncplay '${hover-url}' ${hover-start} -- --no-video";
+
+    #[test]
+    fn item_list_pages_resume_from_hover_start() {
+        for (page, map) in [
+            ("search", search_default()),
+            ("popular", popular_default()),
+            ("trending", trending_default()),
+            ("watchhistory", watchhistory_default()),
+            ("library", library_default()),
+        ] {
+            assert_eq!(binding(&map, 'p', 2), P_START, "{page}");
+            assert_eq!(binding(&map, 'a', 2), A_START, "{page}");
+        }
+    }
+
+    #[test]
+    fn feed_uses_the_video_envs() {
+        let map = feed_default();
+        assert_eq!(
+            binding(&map, 'p', 2),
+            "parrun youtube-tui syncplay '${hover-video-url}' ${hover-video-start}"
+        );
+        assert_eq!(
+            binding(&map, 'a', 2),
+            "parrun ${terminal-emulator} youtube-tui syncplay '${hover-video-url}' ${hover-video-start} -- --no-video"
+        );
+    }
+
+    #[test]
+    fn pages_without_a_start_env_do_not_reference_one() {
+        // these pages only set `hover-url`, an unset `${hover-start}` would reach syncplay verbatim
+        for (page, map) in [
+            ("playlist", playlist_default()),
+            ("channel videos", channel_videos_default()),
+            ("channel playlists", channel_playlists_default()),
+        ] {
+            assert_eq!(
+                binding(&map, 'p', 2),
+                "parrun youtube-tui syncplay '${hover-url}'",
+                "{page}"
+            );
+            assert_eq!(
+                binding(&map, 'a', 2),
+                "parrun ${terminal-emulator} youtube-tui syncplay '${hover-url}' -- --no-video",
+                "{page}"
+            );
+        }
+    }
+
+    #[test]
+    fn looping_and_shuffle_bindings_still_use_plain_mpv() {
+        for (page, map) in [
+            ("search", search_default()),
+            ("popular", popular_default()),
+            ("trending", trending_default()),
+            ("watchhistory", watchhistory_default()),
+            ("library", library_default()),
+            ("playlist", playlist_default()),
+            ("channel videos", channel_videos_default()),
+            ("channel playlists", channel_playlists_default()),
+        ] {
+            assert_eq!(
+                binding(&map, 'A', 1),
+                "parrun ${terminal-emulator} mpv '${hover-url}' --no-video --loop-playlist=inf --shuffle",
+                "{page}"
+            );
+        }
+        let feed = feed_default();
+        let looping = "parrun ${terminal-emulator} mpv '${hover-channel-url}/videos' --no-video --loop-playlist=inf --shuffle";
+        assert_eq!(binding(&feed, 'A', 1), looping);
+        assert_eq!(binding(&feed, 'P', 1), looping);
+    }
+
+    /// The command goes through the same steps as in `run_command`: envs are substituted,
+    /// the text is split on whitespace and joined again, then the shell tokenises it.
+    fn tokens_after_expansion(command: &str, envs: &[(&str, &str)]) -> Vec<String> {
+        let mut command = command.to_string();
+        for (name, value) in envs {
+            command = command.replace(&format!("${{{name}}}"), value);
+        }
+        let command = command.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+        let args = command.strip_prefix("parrun ").expect("a parrun command");
+        let out = Command::new("sh")
+            .args(["-c", &format!("printf '%s\\n' {args}")])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn default_commands_expand_into_the_expected_arguments() {
+        let envs = [
+            ("hover-url", "https://youtube.com/watch?v=dQw4w9WgXcQ&t=1"),
+            ("hover-start", "295"),
+            ("terminal-emulator", "xterm -e"),
+        ];
+        assert_eq!(
+            tokens_after_expansion(P_START, &envs),
+            [
+                "youtube-tui",
+                "syncplay",
+                "https://youtube.com/watch?v=dQw4w9WgXcQ&t=1",
+                "295"
+            ]
+        );
+        assert_eq!(
+            tokens_after_expansion(A_START, &envs),
+            [
+                "xterm",
+                "-e",
+                "youtube-tui",
+                "syncplay",
+                "https://youtube.com/watch?v=dQw4w9WgXcQ&t=1",
+                "295",
+                "--",
+                "--no-video"
+            ]
+        );
+        let feed = feed_default();
+        assert_eq!(
+            tokens_after_expansion(
+                binding(&feed, 'p', 2),
+                &[
+                    ("hover-video-url", "https://youtube.com/watch?v=dQw4w9WgXcQ"),
+                    ("hover-video-start", "0"),
+                ]
+            ),
+            [
+                "youtube-tui",
+                "syncplay",
+                "https://youtube.com/watch?v=dQw4w9WgXcQ",
+                "0"
+            ]
+        );
+    }
 }

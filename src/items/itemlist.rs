@@ -34,7 +34,10 @@ impl ItemList {
             return Vec::new();
         }
 
-        match &self.items[self.textlist.selected] {
+        let selected = &self.items[self.textlist.selected];
+        // playlists and channels always start from the beginning, so bindings can use it everywhere
+        let start = (String::from("hover-start"), selected.start_env());
+        match selected {
             Item::MiniVideo(MiniVideoItem {
                 id,
                 title,
@@ -62,6 +65,7 @@ impl ItemList {
                     ),
                     (String::from("hover-title"), title.clone()),
                     (String::from("hover-id"), id.clone()),
+                    start,
                     (String::from("hover-type"), String::from("video")),
                     (String::from("hover-channel-id"), channel_id.clone()),
                     (String::from("hover-channel"), channel.clone()),
@@ -94,6 +98,7 @@ impl ItemList {
                     ),
                     (String::from("hover-title"), title.clone()),
                     (String::from("hover-id"), id.clone()),
+                    start,
                     (String::from("hover-type"), String::from("playlist")),
                     (String::from("hover-channel-id"), channel_id.clone()),
                     (String::from("hover-channel"), channel.clone()),
@@ -117,10 +122,14 @@ impl ItemList {
                     (String::from("hover-channel-id"), id.clone()),
                     (String::from("hover-channel"), name.clone()),
                     (String::from("hover-type"), String::from("channel")),
+                    start,
                 ]
             }
             Item::Page(_) => {
-                vec![(String::from("hover-url"), String::from("not avaliable"))]
+                vec![
+                    (String::from("hover-url"), String::from("not avaliable")),
+                    start,
+                ]
             }
         }
     }
@@ -631,5 +640,80 @@ impl ItemList {
         }
 
         self.info.item = Some(self.items[self.textlist.selected].clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::global::common::CommonVideo;
+
+    fn envs(item: Item) -> Vec<(String, String)> {
+        let mut list = ItemList::default();
+        list.textlist.items = vec![String::from("row")];
+        list.items = vec![item];
+        list.infalte_item_update(&MainConfig::default(), &Status::default())
+    }
+
+    fn env<'a>(envs: &'a [(String, String)], key: &str) -> Vec<&'a str> {
+        envs.iter()
+            .filter(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+            .collect()
+    }
+
+    fn video(progress: Option<f32>) -> Item {
+        Item::from_common_video(
+            CommonVideo {
+                id: String::from("dQw4w9WgXcQ"),
+                length: 600,
+                watch_progress: progress,
+                ..Default::default()
+            },
+            0,
+        )
+    }
+
+    #[test]
+    fn hover_start_is_the_resume_position_of_a_video() {
+        let set = envs(video(Some(50.0)));
+        assert_eq!(env(&set, "hover-start"), ["295"]);
+        // the other envs are still there
+        assert_eq!(env(&set, "hover-id"), ["dQw4w9WgXcQ"]);
+        assert_eq!(env(&set, "hover-url").len(), 1);
+        assert_eq!(env(&set, "hover-type"), ["video"]);
+    }
+
+    #[test]
+    fn hover_start_is_zero_when_there_is_no_progress_or_it_is_finished() {
+        assert_eq!(env(&envs(video(None)), "hover-start"), ["0"]);
+        assert_eq!(env(&envs(video(Some(97.0))), "hover-start"), ["0"]);
+    }
+
+    #[test]
+    fn hover_start_is_zero_for_items_that_are_not_videos() {
+        let playlist = Item::MiniPlaylist(MiniPlaylistItem {
+            title: String::new(),
+            id: String::from("PLabc"),
+            channel: String::new(),
+            channel_id: String::new(),
+            video_count: 1,
+            thumbnail_url: String::new(),
+        });
+        let set = envs(playlist);
+        assert_eq!(env(&set, "hover-start"), ["0"]);
+        assert_eq!(env(&set, "hover-type"), ["playlist"]);
+
+        let channel = Item::MiniChannel(MiniChannelItem {
+            name: String::new(),
+            id: String::from("UCabc"),
+            thumbnail_url: String::new(),
+            sub_count: 0,
+            sub_count_text: String::new(),
+            video_count: 0,
+            description: String::new(),
+        });
+        assert_eq!(env(&envs(channel), "hover-start"), ["0"]);
+        assert_eq!(env(&envs(Item::Page(true)), "hover-start"), ["0"]);
     }
 }

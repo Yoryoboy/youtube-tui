@@ -750,7 +750,7 @@ fn help_msg(cmdefines: &CommandsRemapConfig) -> String {
 
 \x1b[91mPLAYBACK:
 \x1b[37mheadless, no TUI. Plays in mpv and syncs the watch progress to your YouTube account (see `account` in main.yml)\x1b[0m
-    \x1b[33msyncplay [id] [start] [-- args]\x1b[0m  Plays video [id] in mpv from [start] seconds, extra mpv args after `--` (e.g. `syncplay dQw4w9WgXcQ 973 -- --no-video`)
+    \x1b[33msyncplay [id] [start] [-- args]\x1b[0m  Plays video [id] (or a YouTube video URL) in mpv from [start] seconds and syncs the progress with YouTube, other URLs just open in mpv, extra mpv args after `--` (e.g. `syncplay dQw4w9WgXcQ 973 -- --no-video`)
 
 \x1b[91mHISTORY:\x1b[0m
     \x1b[33mhistory back\x1b[0m                    Revert back to previous state

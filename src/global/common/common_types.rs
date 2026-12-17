@@ -66,6 +66,10 @@ pub struct CommonVideo {
     pub premium: bool,
     #[serde(rename = "isUpcoming")]
     pub upcoming: bool,
+
+    /// How much of the video the logged in account has watched, 0-100 (YouTube account pages only)
+    #[serde(rename = "watchProgress", default)]
+    pub watch_progress: Option<f32>,
 }
 
 /// Shared channel object as specified in <https://docs.invidious.io/api/common_types/>
@@ -149,6 +153,7 @@ impl From<Video> for CommonVideo {
             live: value.live,
             premium: value.premium,
             upcoming: value.upcoming,
+            watch_progress: None,
         }
     }
 }

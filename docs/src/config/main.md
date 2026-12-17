@@ -34,6 +34,9 @@ env:
   youtube-downloader: yt-dlp
   save-path: ~/.local/share/youtube-tui/saved/
   browser: xdg-open
+account:
+  chrome_profile: ""
+  chrome_dir: ""
 ```
 
 <hr>
@@ -172,6 +175,19 @@ Shell used to run commands, such as `sh` (default), `bash` or even `zsh`.
 ### legacy_input_handling
 
 Switch back the old key input handling where the selected item captures all input (except escape).
+
+### account
+
+Logs the YouTube account pages (`YT Feed`, `YT History`, `YT Subs` and `Watch Later`) in with the YouTube cookies of a local Google Chrome profile. Sign in to YouTube in that Chrome profile first. Cookies are read again each time youtube-tui starts or a load fails, kept in memory only, and never written to disk.
+
+- `chrome_profile`: the Chrome profile to use. It can be the profile folder (`Default`, `Profile 2`), the profile name shown in Chrome, or the signed-in Google account (`name@gmail.com`, or just `name`). Leave it empty to disable the account pages.
+- `chrome_dir`: the Chrome user data directory. Leave it empty to use `~/.config/google-chrome`.
+
+On Linux, Chrome encrypts cookies with a key stored in the system keyring (GNOME Keyring or KWallet), which must be unlocked.
+
+> Anyone who can read these cookies can use your YouTube account. Using them from a third party client may also go against YouTube's terms of service.
+
+*Accept: `chrome_profile` and `chrome_dir` strings*
 
 ### env
 

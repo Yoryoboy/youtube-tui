@@ -45,6 +45,21 @@ pub struct MainConfig {
     pub env: HashMap<String, String>,
     #[serde(default = "blacklist")]
     pub block_list: BlockList,
+    #[serde(default)]
+    pub account: AccountConfig,
+}
+
+/// Login used by the YouTube account pages
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct AccountConfig {
+    /// Chrome profile to read the YouTube login cookies from: the profile folder, its display
+    /// name, or the signed-in Google account (`name@gmail.com` or just `name`). Empty disables
+    /// the account pages.
+    #[serde(default)]
+    pub chrome_profile: String,
+    /// Chrome user data directory, empty means `~/.config/google-chrome`
+    #[serde(default)]
+    pub chrome_dir: String,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -89,6 +104,7 @@ impl Default for MainConfig {
 
             env: default_env(),
             block_list: blacklist(),
+            account: AccountConfig::default(),
         }
     }
 }

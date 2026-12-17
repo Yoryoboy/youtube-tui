@@ -30,8 +30,8 @@ mod imp {
         RUNTIME,
     };
 
-    /// Logged in client, created on first use. It is built without storage so the login
-    /// cookie is never written to disk.
+    /// Logged in client, created on first use. It is built without storage or reporter so
+    /// neither the login cookie nor account data is written to disk.
     static CLIENT: Mutex<Option<RustyPipe>> = Mutex::new(None);
 
     fn client(config: &AccountConfig) -> Result<RustyPipe, Box<dyn Error>> {
@@ -47,7 +47,11 @@ mod imp {
         }
 
         let cookie = load_chrome_youtube_cookie(Some(&config.chrome_dir), &config.chrome_profile)?;
-        let new_client = RustyPipe::builder().no_storage().build()?;
+        let new_client = RustyPipe::builder()
+            .no_storage()
+            // reports would write account responses to the working directory
+            .no_reporter()
+            .build()?;
         RUNTIME
             .get()
             .unwrap()

@@ -86,12 +86,16 @@ pub fn load_chrome_youtube_cookie(
         None => default_chrome_dir().ok_or("could not find the Chrome config directory")?,
     };
 
-    let local_state = std::fs::read_to_string(chrome_dir.join("Local State")).map_err(|e| {
+    let local_state_path = chrome_dir.join("Local State");
+    let local_state = std::fs::read_to_string(&local_state_path).map_err(|e| {
         format!(
             "could not read Chrome profiles in `{}`: {e}",
             chrome_dir.display()
         )
     })?;
+    if serde_json::from_str::<serde_json::Value>(&local_state).is_err() {
+        return Err(format!("could not parse `{}`", local_state_path.display()).into());
+    }
     let profile_dir = resolve_profile_dir(&local_state, profile)
         .ok_or_else(|| format!("no Chrome profile matches `{profile}`"))?;
 
@@ -109,7 +113,19 @@ pub fn load_chrome_youtube_cookie(
         Some(vec![String::from("youtube.com")]),
         None,
     )
-    .map_err(|e| format!("could not decrypt Chrome cookies of `{profile_dir}`: {e}"))?
+    .map_err(|e| {
+        // keep only the first meaningful line, rookie appends multi-line advice
+        let reason = e.to_string();
+        let reason = reason
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default()
+            .to_string();
+        format!(
+            "could not read the Chrome cookies of `{profile_dir}` (is the system keyring unlocked?): {reason}"
+        )
+    })?
     .into_iter()
     .map(|cookie| BrowserCookie {
         domain: cookie.domain,

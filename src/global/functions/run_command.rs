@@ -65,8 +65,8 @@ pub fn text_command(command: &str) -> Option<String> {
                     if remapped_parts.len() >= 2 {
                         let page = remapped_parts[1];
                         match page {
-                            "popular" | "trending" | "watchhistory" | "feed" | "library" | "ytfeed"
-                | "ythistory" | "ytsubs" | "watchlater" => {
+                            "popular" | "trending" | "watchhistory" | "feed" | "library"
+                            | "ytfeed" | "ythistory" | "ytsubs" | "watchlater" => {
                                 if command_parts.len() != 1 {
                                     return Some(format!("Usage: `{}`", command_parts[0]));
                                 }
